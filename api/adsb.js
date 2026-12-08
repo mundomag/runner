@@ -16,6 +16,7 @@ module.exports = async (req, res) => {
     return;
   }
   const errs = [];
+  let vacia = null; // si una fuente responde sin aviones, se prueba la siguiente (cada una tiene distintos receptores)
   for (const [n, f] of FUENTES) {
     try {
       const rs = await fetch(f(a, o, r), {
@@ -23,15 +24,28 @@ module.exports = async (req, res) => {
         signal: AbortSignal.timeout(6000),
       });
       if (rs.ok) {
-        // caché de 10 s en el borde de Vercel: muchas visitas comparten una sola consulta
-        res.setHeader("Cache-Control", "public, s-maxage=10, stale-while-revalidate=20");
-        res.status(200).send(await rs.text());
-        return;
+        const txt = await rs.text();
+        let cuantos = 1;
+        try { const j = JSON.parse(txt); cuantos = (j.ac || j.aircraft || []).length; } catch (e) {}
+        if (cuantos > 0) {
+          // caché de 10 s en el borde de Vercel: muchas visitas comparten una sola consulta
+          res.setHeader("Cache-Control", "public, s-maxage=10, stale-while-revalidate=20");
+          res.status(200).send(txt);
+          return;
+        }
+        if (!vacia) vacia = txt;
+        errs.push(n + " sin aviones");
+        continue;
       }
       errs.push(n + " HTTP " + rs.status);
     } catch (e) {
       errs.push(n + " " + (e.name === "TimeoutError" ? "timeout" : e.message));
     }
+  }
+  if (vacia) {
+    res.setHeader("Cache-Control", "public, s-maxage=10");
+    res.status(200).send(vacia);
+    return;
   }
   res.setHeader("Cache-Control", "no-store");
   res.status(502).send(JSON.stringify({ error: errs.join(" | ") }));

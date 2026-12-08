@@ -1,0 +1,6 @@
+{
+  "rewrites": [
+    { "source": "/adsb/:a/:o/:r", "destination": "/api/adsb?a=:a&o=:o&r=:r" },
+    { "source": "/ruta/:cs", "destination": "/api/ruta?cs=:cs" }
+  ]
+}
